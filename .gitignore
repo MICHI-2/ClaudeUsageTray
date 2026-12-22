@@ -1,0 +1,14 @@
+# 許可リスト方式：全部外してから、入れるものだけ戻す
+/*
+!/.gitignore
+!/.github/
+!/LICENSE
+!/ClaudeUsageTray/
+!/ClaudeSetup/
+
+# ビルドの中間物・出力・埋め込む本体（ビルドして作る）
+bin/
+obj/
+dist/
+dist-standalone/
+/ClaudeSetup/payload/
