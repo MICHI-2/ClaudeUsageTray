@@ -584,6 +584,7 @@ class TrayContext : ApplicationContext
     readonly NotifyIcon _ni;
     readonly UsageService _svc;
     readonly LocalReader _local;
+    readonly RemoteControl _remote;
     readonly System.Threading.Timer _timer;
     readonly SynchronizationContext _ui;
     PopupForm _popup;
@@ -611,6 +612,9 @@ class TrayContext : ApplicationContext
         menu.Items.Add(auto);
         menu.Items.Add("Claudeデータの場所を指定…", null, (s, e) => PickFolder());
         menu.Items.Add(new ToolStripSeparator());
+        _remote = new RemoteControl(_dataDir);
+        menu.Items.Add(RemoteMenu());
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("終了", null, (s, e) => Quit());
 
         _ni = new NotifyIcon
@@ -625,6 +629,9 @@ class TrayContext : ApplicationContext
         // Control生成後ならWinFormsの同期コンテキストが入っている
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         _timer = new System.Threading.Timer(_ => DoRefresh(false), null, 500, 120_000);
+        _remote.Changed += () => _ui.Post(_ => UpdateRemoteMenu(), null);
+        UpdateRemoteMenu();
+        _remote.Start();
     }
 
     void DoRefresh(bool force)
@@ -744,6 +751,59 @@ class TrayContext : ApplicationContext
         Task.Run(() => DoRefresh(true));
     }
 
+    // --- スマホからの接続（claude remote-control） ---
+    ToolStripMenuItem _rcTop, _rcOn, _rcFolder;
+
+    ToolStripMenuItem RemoteMenu()
+    {
+        _rcTop = new ToolStripMenuItem();
+        _rcOn = new ToolStripMenuItem("接続を受ける");
+        _rcOn.Click += (s, e) =>
+        {
+            if (!_remote.Enabled && string.IsNullOrEmpty(_remote.Folder) && !PickRemoteFolder()) return;
+            bool on = !_remote.Enabled;
+            Task.Run(() => _remote.SetEnabled(on));      // 停止には数秒かかることがある
+        };
+        _rcFolder = new ToolStripMenuItem();
+        _rcFolder.Click += (s, e) => PickRemoteFolder();
+        _rcTop.DropDownItems.Add(_rcOn);
+        _rcTop.DropDownItems.Add(_rcFolder);
+        _rcTop.DropDownItems.Add("ログを開く", null, (s, e) =>
+        {
+            if (!File.Exists(_remote.LogFile)) return;
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", "\"" + _remote.LogFile + "\"")); } catch { }
+        });
+        return _rcTop;
+    }
+
+    string _rcHelpShown;
+    void UpdateRemoteMenu()
+    {
+        _rcTop.Text = "スマホからの接続：" + _remote.StatusText;
+        _rcOn.Checked = _remote.Enabled;
+        _rcFolder.Text = "フォルダ：" + (string.IsNullOrEmpty(_remote.Folder) ? "未指定" : Path.GetFileName(_remote.Folder.TrimEnd('\\'))) + "（変更…）";
+        // 利用者の操作が要る状態になったら 1 回だけ案内する
+        string help = _remote.Help;
+        if (help == null) { if (_remote.State is RemoteControl.St.Off or RemoteControl.St.Ready) _rcHelpShown = null; return; }
+        if (help == _rcHelpShown) return;
+        _rcHelpShown = help;
+        MessageBox.Show(help, "スマホからの接続", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    bool PickRemoteFolder()
+    {
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = "スマホから作業するフォルダを選択してください。",
+            UseDescriptionForTitle = true
+        };
+        if (Directory.Exists(_remote.Folder)) dlg.SelectedPath = _remote.Folder;
+        if (dlg.ShowDialog() != DialogResult.OK) return false;
+        _remote.SetFolder(dlg.SelectedPath);
+        UpdateRemoteMenu();
+        return true;
+    }
+
     // --- 自動起動（HKCU Run、管理者不要） ---
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string RunName = "ClaudeUsageTray";
@@ -766,6 +826,7 @@ class TrayContext : ApplicationContext
     void Quit()
     {
         _timer.Dispose();
+        _remote.Quit();
         _ni.Visible = false;
         _ni.Dispose();
         if (_prevIcon != IntPtr.Zero) DestroyIcon(_prevIcon);

@@ -13,6 +13,7 @@ Claude のサブスクリプションの使用率（5 時間枠・週間制限�
   - 直近 10 枠の使用率のグラフ
   - 現在の枠のトークン内訳（入力・出力・キャッシュ作成・キャッシュ読込、モデル別）
 - 右クリックのメニューから、Windows 起動時の自動開始を切り替えられます。
+- スマホの Claude アプリや claude.ai/code から、この PC の Claude Code に作業を頼めるようにします（v1.1.0 から。初期値はオフ）。
 
 使用率・週間制限・グラフは、Claude Code が表示するものと同じ公式の値です。トークン内訳だけは PC 内の会話ログから数えた値で、公式の使用率とは一致しません。
 
@@ -71,11 +72,22 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 
 動作中のデータ（使用率の履歴など）は `%LOCALAPPDATA%\ClaudeUsageTray\` に保存されます。
 
+## スマホからの接続
+
+右クリックの「スマホからの接続」→「接続を受ける」をオンにすると、選んだフォルダで `claude remote-control` を画面なしで動かし続けます。スマホの Claude アプリか claude.ai/code でこの PC を選ぶと、新しい会話を始められます。オンにしておけば、次にアプリが起動したときも自動でつながります。
+
+- Windows 版の Claude Code（`claude.exe`）が PATH にあることが必要です。WSL の Claude Code には対応していません。
+- 初回だけ、そのフォルダのターミナルで `claude` を実行してフォルダを信頼し、続けて `claude remote-control` を実行して確認に `y` と答えておきます。
+- **オンの間は、自分の Claude アカウントから、この PC のファイルの編集やコマンドの実行を頼めます。** 使わないときはオフにしてください。
+- 1 つのフォルダで動かせるのは 1 つだけです。ターミナルですでに動かしているときは、空くまで待ちます。
+- PC のスリープ中は使えません。アプリを終了すると、スマホから使っている会話も止まります。
+
 ## ファイル
 
 | パス | 中身 |
 |---|---|
 | `ClaudeUsageTray/Program.cs` | アプリ本体（C# / .NET 8 WinForms） |
+| `ClaudeUsageTray/RemoteControl.cs` | スマホからの接続 |
 | `ClaudeSetup/Program.cs` | インストーラー |
 
 ## 版
