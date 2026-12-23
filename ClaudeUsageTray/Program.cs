@@ -706,21 +706,28 @@ class TrayContext : ApplicationContext
         _ni.Icon = ico;
         if (_prevIcon != IntPtr.Zero) DestroyIcon(_prevIcon);
         _prevIcon = ico.Handle;
-        // ツールチップ
+        UpdateTip();
+        // ポップアップ
+        if (_popup != null && _popup.Visible) _popup.UpdateSnap(snap);
+    }
+
+    void UpdateTip()
+    {
+        var snap = _snap;
         if (snap.PctAvailable)
             _ni.Text = $"Claude 5h: {snap.Pct * 100:0}%  残り{Util.Hms(snap.ResetEpoch - Util.NowEpoch())}\nクリックで詳細";
         else if (!snap.Found)
             _ni.Text = "Claude データ未検出\n右クリック→場所を指定";
         else
             _ni.Text = "Claude 5h: 公式値を取得待ち\nクリックで詳細";
-        // ポップアップ
-        if (_popup != null && _popup.Visible) _popup.UpdateSnap(snap);
+        if (_remote.Enabled) _ni.Text += "\nスマホ: " + (_remote.Capacity ?? _remote.StatusText);
     }
 
     void TogglePopup()
     {
         if (_popup != null && _popup.Visible) { _popup.Hide(); return; }
         if (_popup == null) { _popup = new PopupForm(); _popup.TrayHook = () => Task.Run(() => DoRefresh(true)); }
+        PushRemote();
         _popup.ShowSnap(_snap);
         // 開いた直後にバックグラウンドで最新取得
         Task.Run(() => DoRefresh(true));
@@ -779,7 +786,9 @@ class TrayContext : ApplicationContext
     string _rcHelpShown;
     void UpdateRemoteMenu()
     {
-        _rcTop.Text = "スマホからの接続：" + _remote.StatusText;
+        _rcTop.Text = "スマホからの接続：" + _remote.StatusText + (_remote.Capacity == null ? "" : "（" + _remote.Capacity + "）");
+        UpdateTip();
+        if (_popup != null) PushRemote();
         _rcOn.Checked = _remote.Enabled;
         _rcFolder.Text = "フォルダ：" + (string.IsNullOrEmpty(_remote.Folder) ? "未指定" : Path.GetFileName(_remote.Folder.TrimEnd('\\'))) + "（変更…）";
         // 利用者の操作が要る状態になったら 1 回だけ案内する
@@ -789,6 +798,8 @@ class TrayContext : ApplicationContext
         _rcHelpShown = help;
         MessageBox.Show(help, "スマホからの接続", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
+
+    void PushRemote() => _popup.SetRemote(_remote.Enabled ? _remote.StatusText : null, _remote.Capacity);
 
     bool PickRemoteFolder()
     {
@@ -979,6 +990,19 @@ class PopupForm : Form
         Show(); TopMost = true; _tick.Start(); Invalidate();
     }
 
+    // スマホからの接続の状態（status が null なら欄を出さない）
+    string _rcStatus, _rcCapacity;
+    public void SetRemote(string status, string capacity)
+    {
+        if (_rcStatus == status && _rcCapacity == capacity) return;
+        _rcStatus = status; _rcCapacity = capacity;
+        if (!Visible) return;
+        int old = Height;
+        LayoutSize();
+        if (Height != old) Reposition();
+        Invalidate();
+    }
+
     public Bitmap RenderToBitmap(Snap s)
     {
         _snap = s;
@@ -1164,6 +1188,21 @@ class PopupForm : Form
             y += wh + P(11);
         }
 
+        // スマホからの接続
+        if (_rcStatus != null)
+        {
+            if (draw) Str(g, "スマホからの接続", fSec, Theme.SUB, padx + P(2), y);
+            y += P(20);
+            float rh = P(40);
+            if (draw)
+            {
+                FillF(g, padx, y, cardW, rh, P(12), Theme.CARD);
+                Str(g, _rcStatus, fLbl, Theme.FG, ix, y + P(12));
+                if (_rcCapacity != null) RightF(g, _rcCapacity, fStat, Theme.FG, Wp - padx - P(16), y + P(9));
+            }
+            y += rh + P(11);
+        }
+
         // 直近の5時間枠
         if (draw) Str(g, "直近の5時間枠", fSec, Theme.SUB, padx + P(2), y);
         y += P(20);
@@ -1296,6 +1335,7 @@ static class Program
         double[] r = { 0.30, 0.55, 0.82, 0.20, 0.95, 0.45, 1.0, 0.62, 0.15, 0.40 };
         for (int i = 0; i < 10; i++) s.History.Add((now - (10 - i) * 5 * 3600, r[i]));
         using var f = new PopupForm();
+        f.SetRemote("接続中", "1 / 32");
         using var b = f.RenderToBitmap(s);
         b.Save(Path.Combine(AppContext.BaseDirectory, "popup_preview.png"));
     }

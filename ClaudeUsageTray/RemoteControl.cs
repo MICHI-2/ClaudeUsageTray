@@ -27,7 +27,7 @@ class RemoteControl
     Thread _loop;
     volatile bool _enabled, _quit;
     volatile St _state = St.Off;
-    volatile int _active;
+    volatile int _active, _max;             // Capacity: 会話数 / 上限
     string _folder;
 
     public string LogFile { get; }
@@ -36,6 +36,7 @@ class RemoteControl
     public bool Enabled => _enabled;
     public string Folder => _folder;
     public St State => _state;
+    public string Capacity => _state == St.Ready ? $"{_active} / {_max}" : null;
 
     public RemoteControl(string dataDir)
     {
@@ -55,7 +56,7 @@ class RemoteControl
     {
         St.Off          => "オフ",
         St.Starting     => "起動中",
-        St.Ready        => _active > 0 ? $"接続中（{_active} 会話）" : "待ち受け中",
+        St.Ready        => _active > 0 ? "接続中" : "待ち受け中",
         St.Reconnecting => "再接続中",
         St.Held         => "ほかで起動済み（空くのを待機中）",
         St.NeedConsent  => "初回の確認が必要",
@@ -105,10 +106,10 @@ class RemoteControl
         try { File.WriteAllText(_cfgFile, JsonSerializer.Serialize(new { enabled = _enabled, folder = _folder })); } catch { }
     }
 
-    void Set(St s, int active = 0)
+    void Set(St s, int active = 0, int max = 0)
     {
-        if (_state == s && _active == active) return;
-        _active = active; _state = s;
+        if (_state == s && _active == active && _max == max) return;
+        _active = active; _max = max; _state = s;
         Changed?.Invoke();
     }
 
@@ -202,14 +203,15 @@ class RemoteControl
         bool ready = false;
         try
         {
-            string line;
+            string line, lastCap = null;
             while ((line = r.ReadLine()) != null)
             {
-                line = Regex.Replace(line, @"\x1b\[[0-9;?]*[A-Za-z]", "").Trim();
+                line = Regex.Replace(line, @"\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]", "").Trim();
                 if (line.Length == 0) continue;
-                LogOnce(line);
-                var cap = Regex.Match(line, @"Capacity:\s*(\d+)/\d+");
-                if (cap.Success) { ready = true; Set(St.Ready, int.Parse(cap.Groups[1].Value)); }
+                var cap = Regex.Match(line, @"Capacity:\s*(\d+)/(\d+)");
+                if (!cap.Success) LogOnce(line);
+                else if (cap.Value != lastCap) { Log(line); lastCap = cap.Value; }   // 会話数の変化は必ず残す
+                if (cap.Success) { ready = true; Set(St.Ready, int.Parse(cap.Groups[1].Value), int.Parse(cap.Groups[2].Value)); }
                 else if (line.Contains("Reconnecting")) Set(St.Reconnecting);
                 else if (line.Contains("already served")) Set(St.Held);
                 else if (line.Contains("Remote Control did not start") && line.Contains("Enable Remote Control?")) Set(St.NeedConsent);

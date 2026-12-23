@@ -76,6 +76,10 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 
 右クリックの「スマホからの接続」→「接続を受ける」をオンにすると、選んだフォルダで `claude remote-control` を画面なしで動かし続けます。スマホの Claude アプリか claude.ai/code でこの PC を選ぶと、新しい会話を始められます。オンにしておけば、次にアプリが起動したときも自動でつながります。
 
+つながっている会話の数は、ポップアップ・アイコンのツールチップ・右クリックのメニューに「1 / 32」のように出ます（v1.2.0 から）。
+
+スマホで始めた会話は、あとから PC で続けられます。返答が終わったらスマホ側でその会話をアーカイブし、VSCode の Claude Code の履歴から開いてください。
+
 - Windows 版の Claude Code（`claude.exe`）が PATH にあることが必要です。WSL の Claude Code には対応していません。
 - 初回だけ、そのフォルダのターミナルで `claude` を実行してフォルダを信頼し、続けて `claude remote-control` を実行して確認に `y` と答えておきます。
 - **オンの間は、自分の Claude アカウントから、この PC のファイルの編集やコマンドの実行を頼めます。** 使わないときはオフにしてください。

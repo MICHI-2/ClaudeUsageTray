@@ -11,7 +11,7 @@ namespace ClaudeSetup;
 static class Cfg
 {
     public const string AppName = "Claude Usage Tray";
-    public const string Version = "1.1.0";
+    public const string Version = "1.2.0";
     public const string ExeName = "ClaudeUsageTray.exe";
     public const string RegUninstall = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ClaudeUsageTray";
     public const string RegRun = @"Software\Microsoft\Windows\CurrentVersion\Run";
